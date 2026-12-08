@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZipReplace — 100% Local Whole-ZIP Find & Replace</title>
+    <!-- Tailwind CSS for modern responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip for in-browser ZIP extraction and re-packaging -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.6);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Navigation / Header (Scrolls naturally with the page) -->
+    <header class="border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md z-20">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+                    <!-- Archive / Replace Icon -->
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight">ZipReplace</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Whole-Archive Find & Replace Utility</p>
+                </div>
+            </div>
+
+            <!-- Privacy Badge & Theme Toggle -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    100% Local — No Server Upload
+                </span>
+                <button id="themeToggle" type="button" aria-label="Toggle Dark Mode" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <svg id="sunIcon" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                    </svg>
+                    <svg id="moonIcon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+        <!-- Status Toast / Notification Banner -->
+        <div id="statusBanner" class="hidden rounded-2xl p-4 border text-sm flex items-start justify-between gap-3 transition-all">
+            <div class="flex items-start gap-3">
+                <span id="statusIcon" class="mt-0.5 shrink-0"></span>
+                <p id="statusMessage" class="font-medium"></p>
+            </div>
+            <button type="button" onclick="hideBanner()" class="text-xs opacity-70 hover:opacity-100 px-2 py-0.5 rounded">Dismiss</button>
+        </div>
+
+        <!-- Step 1: File Picker & Dropzone -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">1. Select Local ZIP Archive</h2>
+                <button id="clearFileBtn" type="button" class="hidden text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline">Remove ZIP</button>
+            </div>
+
+            <!-- Drag & Drop Zone -->
+            <div id="dropZone" tabindex="0" role="button" aria-label="Select or drop a ZIP file"
+                 class="relative border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-2xl p-8 text-center cursor-pointer transition-all bg-slate-50/60 dark:bg-slate-950/50 group">
+                <input id="zipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" class="hidden" />
+                
+                <div id="emptyDropState" class="space-y-3">
+                    <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-base font-semibold">Drop your <span class="text-indigo-600 dark:text-indigo-400">.zip</span> file here, or <span class="underline decoration-indigo-500">browse</span></p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Processed strictly in your browser's RAM. Binary files (images, PDFs, etc.) stay untouched.</p>
+                    </div>
+                </div>
+
+                <!-- Selected File Metadata -->
+                <div id="selectedFileState" class="hidden flex flex-col sm:flex-row items-center justify-between gap-4 text-left bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                    <div class="flex items-center gap-3 min-w-0 w-full">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p id="fileNameDisplay" class="font-semibold text-sm truncate">archive.zip</p>
+                            <p id="fileStatsDisplay" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">0 KB • Scanning contents...</p>
+                        </div>
+                    </div>
+                    <span class="shrink-0 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        Click to change
+                    </span>
+                </div>
+            </div>
+
+            <!-- ZIP Load Progress Bar -->
+            <div id="loadProgressWrapper" class="hidden mt-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2">
+                <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div id="loadProgressBar" class="h-full bg-indigo-600 rounded-full transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span id="loadProgressStatus" class="text-slate-500 dark:text-slate-400 font-medium">Reading ZIP archive in browser...</span>
+                    <span id="loadProgressPercent" class="mono font-bold text-indigo-600 dark:text-indigo-400">0%</span>
+                </div>
+            </div>
+
+            <!-- Loaded ZIP Detailed Summary Grid -->
+            <div id="zipDetailsGrid" class="hidden mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                    <p class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Size</p>
+                    <p id="detailTotalSize" class="text-sm font-bold mt-0.5 mono">0 KB</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                    <p class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Files</p>
+                    <p id="detailTotalFiles" class="text-sm font-bold mt-0.5 mono">0</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                    <p class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Text / Code Files</p>
+                    <p id="detailTextFiles" class="text-sm font-bold mt-0.5 mono text-emerald-600 dark:text-emerald-400">0</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                    <p class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Binary / Media</p>
+                    <p id="detailBinaryFiles" class="text-sm font-bold mt-0.5 mono text-amber-600 dark:text-amber-400">0</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 col-span-2 sm:col-span-1">
+                    <p class="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Folders</p>
+                    <p id="detailTotalFolders" class="text-sm font-bold mt-0.5 mono">0</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 2: Find & Replace Configuration -->
+        <section id="findReplaceSection" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5 transition-opacity">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">2. Multi-Rule Find &amp; Replace</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Add as many search &amp; replace pairs as needed. Rules run sequentially across the entire ZIP.</p>
+                </div>
+                <button id="addRuleBtn" type="button"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/80 dark:text-indigo-300 dark:hover:bg-indigo-900/80 border border-indigo-200 dark:border-indigo-800 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>+ Add Search &amp; Replace</span>
+                </button>
+            </div>
+
+            <!-- Dynamic Rules Container -->
+            <div id="rulesContainer" class="space-y-3">
+                <!-- Rule rows injected dynamically via JS -->
+            </div>
+
+            <!-- Search Options -->
+            <div class="flex flex-wrap items-center gap-3 sm:gap-4 pt-1">
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+                    <input id="matchCaseCheck" type="checkbox" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed">
+                    <span class="text-sm font-medium">Match Case</span>
+                </label>
+
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+                    <input id="wholeWordCheck" type="checkbox" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed">
+                    <span class="text-sm font-medium">Whole Word</span>
+                </label>
+
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+                    <input id="useRegexCheck" type="checkbox" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed">
+                    <span class="text-sm font-medium">Use Regex</span>
+                </label>
+
+                <label class="inline-flex items-center gap-2.5 cursor-pointer select-none p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+                    <input id="renamePathsCheck" type="checkbox" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed">
+                    <span class="text-sm font-medium">Also rename matching files &amp; folder paths</span>
+                </label>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button id="previewBtn" type="button"
+                        class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                    </svg>
+                    <span>Refresh Live Preview</span>
+                </button>
+
+                <button id="replaceBtn" type="button"
+                        class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>Replace All in ZIP</span>
+                </button>
+
+                <button id="exportBtn" type="button"
+                        class="hidden inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span id="exportBtnLabel">Download Replaced_.zip</span>
+                </button>
+            </div>
+
+            <!-- Replace Operation Progress Bar -->
+            <div id="replaceProgressWrapper" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2">
+                <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div id="replaceProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-xs gap-2">
+                    <span id="replaceProgressLeft" class="text-slate-600 dark:text-slate-300 font-medium">0 / 0 files processed (0 modified)</span>
+                    <span id="replaceProgressRight" class="mono font-bold text-emerald-600 dark:text-emerald-400">0%</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 3: Live Replace Preview & Diff Breakdown -->
+        <section id="resultsSection" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+                        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">3. Live Replace Preview</h2>
+                    </div>
+                    <p id="summarySubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Live preview updates automatically as you type.</p>
+                </div>
+
+                <!-- Summary Metric Pills -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70">
+                        Total Replacements: <span id="totalMatchesCount">0</span>
+                    </span>
+                    <span class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        Files Modified: <span id="filesAffected
